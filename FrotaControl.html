@@ -94,7 +94,18 @@ small.hint{display:block;color:var(--mut);font-size:11px;margin-top:4px}
         <div><label>Origem → Destino</label><input id="v-rota" placeholder="Ex: SP → Curitiba"></div>
       </div>
       <div class="row">
-        <div><label>KM da viagem</label><input id="v-km" type="number" inputmode="decimal" placeholder="600"></div>
+       <div>
+  <label>KM inicial</label>
+  <input id="v-km-inicial" type="number" min="0" placeholder="150000" oninput="document.getElementById('v-km').value = Math.max(0, Number(document.getElementById('v-km-final').value) - Number(this.value))">
+</div>
+<div>
+  <label>KM final</label>
+  <input id="v-km-final" type="number" min="0" placeholder="150850" oninput="document.getElementById('v-km').value = Math.max(0, Number(this.value) - Number(document.getElementById('v-km-inicial').value))">
+</div>
+<div>
+  <label>KM percorrido (automático)</label>
+  <input id="v-km" type="number" readonly placeholder="0">
+</div>  
         <div><label>Frete recebido (R$)</label><input id="v-frete" type="number" inputmode="decimal" placeholder="3000"></div>
       </div>
       <div class="row">
