@@ -461,6 +461,7 @@ window.encerrarNovaViagem=function(id){
  v.km=v.kmFinal-v.kmInicial;
  v.chegada=chegada;
  v.frete=Number(frete);
+v.comissao=v.frete*0.12;
  v.status='encerrada';
  const c=calcViagem(v);
  db.fundo.unshift({
