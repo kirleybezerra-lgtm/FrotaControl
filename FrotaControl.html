@@ -332,5 +332,256 @@ function renderPainel(){
 load();fillSelects();renderVeiculos();renderViagens();renderFundo();renderPainel();
 
 </script>
+   <script>
+(function(){
+const el=id=>document.getElementById(id);
+const hoje=()=>new Date().toLocaleDateString('en-CA');
+const aberta=v=>v.status==='aberta';
+const antigas=calcViagem;
+const gastos=v=>v.gastos||[];
+const soma=(v,t)=>gastos(v)
+.filter(g=>!t||g.tipo===t)
+.reduce((s,g)=>s+g.valor,0);
+
+calcViagem=function(vg){
+ if(!vg.novaVersao)return antigas(vg);
+ if(aberta(vg))return null;
+ const v=vg.base||db.veiculos.find(x=>x.id===vg.veicId);
+ if(!v)return null;
+ const km=vg.km;
+ const cVar=soma(vg,'Combustível');
+ const cPneu=pneuKm(v)*km;
+ const cFixo=fixoKm(v)*km;
+ const extras=soma(vg)-cVar;
+ const custo=cVar+cPneu+cFixo+extras;
+ const frete=num(vg.frete);
+ return {km,cVar,cPneu,cFixo,extras,custo,frete,
+ margem:frete-custo,ckm:km?custo/km:0,veic:v};
+};
+
+el('p-viagem').innerHTML=`
+<div class="card">
+<h2>🚛 Abrir viagem</h2>
+<label>Veículo</label>
+<select id="v-veic"></select>
+<label>Motorista</label>
+<input id="nv-motorista">
+<label>Origem</label>
+<input id="nv-origem">
+<label>Destino</label>
+<input id="nv-destino">
+<label>Data de saída</label>
+<input id="nv-data" type="date">
+<label>KM inicial</label>
+<input id="nv-km" type="number" min="0">
+<button class="btn" onclick="abrirNovaViagem()">Abrir viagem</button>
+</div>
+<div class="card">
+<h2>🟢 Viagens em andamento</h2>
+<div id="nv-abertas"></div>
+</div>
+<div class="card">
+<h2>📜 Histórico de viagens</h2>
+<div id="lista-viagens"></div>
+</div>`;
+
+el('nv-data').value=hoje();
+
+window.abrirNovaViagem=function(){
+ const v=db.veiculos.find(x=>x.id===el('v-veic').value);
+ const km=el('nv-km').value;
+ const motorista=el('nv-motorista').value.trim();
+ const origem=el('nv-origem').value.trim();
+ const destino=el('nv-destino').value.trim();
+ const saida=el('nv-data').value;
+ if(!v||km===''||Number(km)<0||
+ !motorista||!origem||!destino||!saida)
+ return toast('Preencha todos os campos');
+ if(db.viagens.some(x=>aberta(x)&&x.veicId===v.id))
+ return toast('Este veículo já está em viagem');
+ db.viagens.unshift({
+ id:uid(),veicId:v.id,novaVersao:true,
+ status:'aberta',base:{...v},
+ motorista,origem,destino,
+ rota:origem+' → '+destino,
+ data:Date.now(),saida,
+ kmInicial:Number(km),km:0,
+ frete:0,gastos:[]
+ });
+ save();
+ ['nv-km','nv-motorista','nv-origem','nv-destino']
+ .forEach(i=>el(i).value='');
+ renderViagens();
+ toast('Viagem aberta');
+};
+
+window.lancarGasto=function(id){
+ const v=db.viagens.find(x=>x.id===id);
+ if(!v||!aberta(v))return;
+ const tipo=el('tipo-'+id).value;
+ const data=el('data-'+id).value;
+ const desc=el('desc-'+id).value.trim();
+ const litros=num(el('litros-'+id).value);
+ const preco=num(el('preco-'+id).value);
+ const valor=tipo==='Combustível'
+ ?Math.round(litros*preco*100)/100
+ :num(el('valor-'+id).value);
+ if(!data||data<v.saida||valor<=0||
+ (tipo==='Combustível'&&(litros<=0||preco<=0)))
+ return toast('Confira os dados do gasto');
+ v.gastos.push({id:uid(),tipo,data,desc,valor,
+ litros:tipo==='Combustível'?litros:0,
+ preco:tipo==='Combustível'?preco:0});
+ save();renderViagens();
+ toast('Despesa registrada');
+};
+
+window.excluirGasto=function(id,gid){
+ const v=db.viagens.find(x=>x.id===id);
+ if(!v||!aberta(v)||!confirm('Excluir gasto?'))return;
+ v.gastos=v.gastos.filter(g=>g.id!==gid);
+ save();renderViagens();
+};
+
+window.encerrarNovaViagem=function(id){
+ const v=db.viagens.find(x=>x.id===id);
+ if(!v||!aberta(v))return;
+ const final=el('final-'+id).value;
+ const chegada=el('chegada-'+id).value;
+ const frete=el('frete-'+id).value;
+ if(final===''||Number(final)<=v.kmInicial)
+ return toast('KM final deve superar o inicial');
+ if(!chegada||chegada<v.saida||
+ gastos(v).some(g=>g.data>chegada))
+ return toast('Confira a data de chegada');
+ if(frete===''||Number(frete)<0)
+ return toast('Informe o valor do frete');
+ if(!confirm('Confirmar encerramento?'))return;
+ v.kmFinal=Number(final);
+ v.km=v.kmFinal-v.kmInicial;
+ v.chegada=chegada;
+ v.frete=Number(frete);
+ v.status='encerrada';
+ const c=calcViagem(v);
+ db.fundo.unshift({
+ id:uid(),tipo:'entrada',
+ veicId:v.veicId,data:Date.now(),
+ valor:c.cPneu,
+ desc:'Rateio pneu — '+v.rota,
+ viagemId:v.id
+ });
+ save();renderViagens();renderFundo();
+ toast('Viagem encerrada');
+};
+
+renderViagens=function(){
+ const abertas=db.viagens.filter(aberta);
+ el('nv-abertas').innerHTML=abertas.map(v=>`
+ <div class="item">
+ <div class="nm">${esc(v.rota)}</div>
+ <div class="meta">
+ ${esc(v.base.nome)}<br>
+ Motorista: ${esc(v.motorista)}<br>
+ KM inicial: ${v.kmInicial}<br>
+ Saída: ${esc(v.saida)}<br>
+ Gastos: ${brl(soma(v))}
+ </div>
+ <div class="hr"></div>
+ <h2>Registrar despesa</h2>
+ <label>Tipo de gasto</label>
+ <select id="tipo-${v.id}">
+ <option>Combustível</option>
+ <option>Pedágio</option>
+ <option>Alimentação</option>
+ <option>Manutenção</option>
+ <option>Outros</option>
+ </select>
+ <label>Data</label>
+ <input id="data-${v.id}" type="date"
+ value="${hoje()}">
+ <label>Posto / descrição</label>
+ <input id="desc-${v.id}">
+ <label>Litros abastecidos</label>
+ <input id="litros-${v.id}" type="number" min="0">
+ <label>Preço por litro (R$)</label>
+ <input id="preco-${v.id}" type="number"
+ min="0" step="0.001">
+ <label>Valor de outras despesas (R$)</label>
+ <input id="valor-${v.id}" type="number"
+ min="0" step="0.01">
+ <button class="btn"
+ onclick="lancarGasto('${v.id}')">
+ Salvar despesa</button>
+ ${gastos(v).map(g=>`
+ <div class="meta">
+ ${esc(g.data)} — ${esc(g.tipo)}
+ ${esc(g.desc||'')} — ${brl(g.valor)}
+ <button class="btn danger"
+ onclick="excluirGasto('${v.id}','${g.id}')">
+ Excluir gasto</button>
+ </div>`).join('')}
+ <div class="hr"></div>
+ <h2>🏁 Encerrar viagem</h2>
+ <label>Data de chegada</label>
+ <input id="chegada-${v.id}" type="date"
+ value="${hoje()}">
+ <label>KM final</label>
+ <input id="final-${v.id}" type="number"
+ min="${v.kmInicial}"
+ oninput="document.getElementById('total-${v.id}').textContent=
+ this.value!==''&&Number(this.value)>=${v.kmInicial}?
+ Number(this.value)-${v.kmInicial}+' km':'Confira o KM final'">
+ <label>KM percorrido</label>
+ <div id="total-${v.id}">—</div>
+ <label>Frete recebido (R$)</label>
+ <input id="frete-${v.id}" type="number"
+ min="0" step="0.01">
+ <button class="btn"
+ onclick="encerrarNovaViagem('${v.id}')">
+ Encerrar viagem</button>
+ </div>`).join('')||
+ '<div class="empty">Nenhuma viagem em andamento.</div>';
+
+ el('lista-viagens').innerHTML=db.viagens
+ .filter(v=>!aberta(v)).map(v=>{
+ const c=calcViagem(v);
+ if(!c)return `<div class="item">
+ ${esc(v.rota)} — veículo removido</div>`;
+ const litros=gastos(v).reduce((s,g)=>s+(g.litros||0),0);
+ return `<div class="item">
+ <div class="nm">${esc(v.rota)}</div>
+ <div class="meta">
+ ${esc(c.veic.nome)}<br>
+ ${v.novaVersao?'Motorista: '+esc(v.motorista)+'<br>':''}
+ KM percorrido: ${c.km}<br>
+ Frete: ${brl(c.frete)}<br>
+ ${v.novaVersao?'Combustível: '+brl(c.cVar)+'<br>':''}
+ ${litros?'Litros abastecidos: '+litros+'<br>':''}
+ Custo total: ${brl(c.custo)}<br>
+ Custo por KM: ${brl(c.ckm)}<br>
+ Reserva pneus: ${brl(c.cPneu)}<br>
+ <b>Resultado: ${brl(c.margem)}</b>
+ </div>
+ <button class="btn danger"
+ onclick="delViagem('${v.id}')">Excluir</button>
+ </div>`;
+ }).join('')||
+ '<div class="empty">Nenhuma viagem encerrada.</div>';
+};
+
+const painelOriginal=renderPainel;
+renderPainel=function(){
+ painelOriginal();
+ el('k-fat-s').textContent=
+ db.viagens.filter(v=>!aberta(v)).length+
+ ' encerrada(s) · '+
+ db.viagens.filter(aberta).length+' aberta(s)';
+};
+
+fillSelects();
+renderViagens();
+renderPainel();
+})();
+</script>
 </body>
 </html>
