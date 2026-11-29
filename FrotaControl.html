@@ -356,8 +356,10 @@ calcViagem=function(vg){
  const cPneu=pneuKm(v)*km;
  const cFixo=fixoKm(v)*km;
  const extras=soma(vg)-cVar;
- const custo=cVar+cPneu+cFixo+extras;
  const frete=num(vg.frete);
+const comissao=frete*0.12;
+const custo=cVar+cPneu+cFixo+extras+comissao;
+ 
  return {km,cVar,cPneu,cFixo,extras,custo,frete,
  margem:frete-custo,ckm:km?custo/km:0,veic:v};
 };
