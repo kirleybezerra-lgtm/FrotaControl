@@ -208,10 +208,13 @@ function calcViagem(vg){const v=db.veiculos.find(x=>x.id===vg.veicId);if(!v)retu
   const cPneu=pneuKm(v)*km;      // retirada de pneu desta viagem
   const cFixo=fixoKm(v)*km;
   const extras=num(vg.pedagio)+num(vg.outras);
-  const custo=cVar+cPneu+cFixo+extras;
   const frete=num(vg.frete);
-  const margem=frete-custo;
-  return{km,cVar,cPneu,cFixo,extras,custo,frete,margem,ckm:km>0?custo/km:0,veic:v};
+const comissao=frete*0.12;
+const custo=cVar+cPneu+cFixo+extras+comissao;
+const margem=frete-custo;
+  
+  
+  return{km,cVar,cPneu,cFixo,extras,comissao,custo,frete,margem,ckm:km>0?custo/km:0,veic:v};
 }
 
 // ====== VEICULOS ======
