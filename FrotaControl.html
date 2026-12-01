@@ -112,6 +112,9 @@ small.hint{display:block;color:var(--mut);font-size:11px;margin-top:4px}
         <div><label>Pedágio (R$)</label><input id="v-ped" type="number" inputmode="decimal" placeholder="0"></div>
         <div><label>Outras desp. (R$)</label><input id="v-out" type="number" inputmode="decimal" placeholder="0"></div>
       </div>
+       <label>Abastecimento (R$)</label>
+<input id="v-abastecimento" type="number" min="0" step="0.01" placeholder="0,00">
+
       <div id="v-preview" style="display:none;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:14px;font-size:13px"></div>
       <button class="btn" onclick="addViagem()">Registrar viagem</button>
     </div>
@@ -207,7 +210,7 @@ function calcViagem(vg){const v=db.veiculos.find(x=>x.id===vg.veicId);if(!v)retu
   const cVar=num(v.varKm)*km;
   const cPneu=pneuKm(v)*km;      // retirada de pneu desta viagem
   const cFixo=fixoKm(v)*km;
-  const extras=num(vg.pedagio)+num(vg.outras);
+  const extras=num(vg.pedagio)+num(vg.outras)+num(vg.abastecimento);
   const frete=num(vg.frete);
 const comissao=frete*0.12;
 const custo=cVar+cPneu+cFixo+extras+comissao;
@@ -260,13 +263,13 @@ function addViagem(){
   if(!id||!db.veiculos.find(x=>x.id===id)){toast('Cadastre/escolha um veículo');return;}
   const km=num(document.getElementById('v-km').value);
   if(km<=0){toast('Informe os km da viagem');return;}
-  const vg={id:uid(),veicId:id,data:Date.now(),rota:document.getElementById('v-rota').value.trim()||'Viagem',km,frete:num(document.getElementById('v-frete').value),pedagio:num(document.getElementById('v-ped').value),outras:num(document.getElementById('v-out').value)};
+  const vg={id:uid(),veicId:id,data:Date.now(),rota:document.getElementById('v-rota').value.trim()||'Viagem',km,frete:num(document.getElementById('v-frete').value),pedagio:num(document.getElementById('v-ped').value),outras:num(document.getElementById('v-out').value),abastecimento:num(document.getElementById('v-abast').value)};
   const c=calcViagem(vg);
   db.viagens.unshift(vg);
   // retirada automatica para o fundo de pneus
   db.fundo.unshift({id:uid(),tipo:'entrada',veicId:id,data:vg.data,valor:c.cPneu,desc:'Rateio pneu — '+vg.rota,viagemId:vg.id});
   save();
-  ['v-rota','v-km','v-frete','v-ped','v-out'].forEach(i=>document.getElementById(i).value='');
+  ['v-rota','v-km','v-frete','v-ped','v-out','v-abast'].forEach(i=>document.getElementById(i).value='');
   document.getElementById('v-preview').style.display='none';
   renderViagens();renderFundo();toast('Viagem registrada ✅');
 }
