@@ -135,7 +135,7 @@ small.hint{display:block;color:var(--mut);font-size:11px;margin-top:4px}
         <div><label>KM rodados / mês</label><input id="c-kmmes" type="number" inputmode="decimal" placeholder="8000"></div>
       </div>
       <div class="row">
-        <div><label>Combustível + manut. por km (R$)</label><input id="c-var" type="number" inputmode="decimal" placeholder="1,80"></div>
+        <div><label>Custo variável sem combustível por km (R$)</label><input id="c-var" type="number" inputmode="decimal" placeholder="1,80"></div>
       </div>
       <div class="hr"></div>
       <h2 style="font-size:13px">🛡️ Pneus (base do rateio por viagem)</h2>
@@ -234,7 +234,7 @@ function delVeiculo(id){if(!confirm('Excluir este veículo? As viagens dele ser�
 function renderVeiculos(){const el=document.getElementById('lista-veiculos');
   if(!db.veiculos.length){el.innerHTML='<div class="empty">Nenhum veículo cadastrado.</div>';return;}
   el.innerHTML=db.veiculos.map(v=>`<div class="item"><div class="t"><div><div class="nm">${esc(v.nome)}</div>
-    <div class="meta">Custo total: <b>${brl(custoKm(v))}/km</b><br>⛽ Comb+manut: ${brl(num(v.varKm))}/km · 🛡️ Pneu: ${brl(pneuKm(v))}/km · 🏢 Fixo: ${brl(fixoKm(v))}/km</div></div>
+    <div class="meta">Custo total: <b>${brl(custoKm(v))}/km</b><br>Custo variável sem combustível: ${brl(num(v.varKm))}/km · 🛡️ Pneu: ${brl(pneuKm(v))}/km · 🏢 Fixo: ${brl(fixoKm(v))}/km</div></div>
     <button class="btn danger" onclick="delVeiculo('${v.id}')">Excluir</button></div></div>`).join('');
 }
 function esc(s){return(''+s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -355,15 +355,18 @@ calcViagem=function(vg){
  const v=vg.base||db.veiculos.find(x=>x.id===vg.veicId);
  if(!v)return null;
  const km=vg.km;
- const cVar=soma(vg,'Combustível');
+ const cVar=num(v.varKm)*km;
+ const combustivel=soma(vg,'Combustível');
+ const pedagio=soma(vg,'Pedágio');
+ const outras=soma(vg)-combustivel-pedagio;
  const cPneu=pneuKm(v)*km;
  const cFixo=fixoKm(v)*km;
- const extras=soma(vg)-cVar;
+ const extras=pedagio+outras;
  const frete=num(vg.frete);
 const comissao=frete*0.12;
-const custo=cVar+cPneu+cFixo+extras+comissao;
- 
- return {km,cVar,cPneu,cFixo,extras,custo,frete,
+const custo=cVar+combustivel+cPneu+cFixo+extras+comissao;
+
+ return {km,cVar,combustivel,pedagio,outras,cPneu,cFixo,extras,custo,frete,
  margem:frete-custo,ckm:km?custo/km:0,veic:v};
 };
 
@@ -515,7 +518,7 @@ renderViagens=function(){
  <label>Preço por litro (R$)</label>
  <input id="preco-${v.id}" type="number"
  min="0" step="0.001">
- <label>Valor de outras despesas (R$)</label>
+ <label>Valor do pedágio ou de outra despesa (R$)</label>
  <input id="valor-${v.id}" type="number"
  min="0" step="0.01">
  <button class="btn"
@@ -565,7 +568,12 @@ renderViagens=function(){
  KM percorrido: ${c.km}<br>
  Frete: ${brl(c.frete)}<br>
 Comissão motorista (12%): ${brl(c.frete * 0.12)}<br>
- ${v.novaVersao?'Combustível: '+brl(c.cVar)+'<br>':''}
+ ${v.novaVersao?`
+ Combustível: ${brl(c.combustivel)}<br>
+ Pedágio: ${brl(c.pedagio)}<br>
+ Outras despesas: ${brl(c.outras)}<br>
+ Custo variável sem combustível: ${brl(c.cVar)}<br>
+ Rateio fixo: ${brl(c.cFixo)}<br>`:''}
  ${litros?'Litros abastecidos: '+litros+'<br>':''}
  Custo total: ${brl(c.custo)}<br>
  Custo por KM: ${brl(c.ckm)}<br>
